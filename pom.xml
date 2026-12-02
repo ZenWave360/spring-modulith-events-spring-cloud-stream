@@ -215,6 +215,8 @@
                 <configuration>
                     <publishingServerId>central</publishingServerId>
                     <autoPublish>false</autoPublish>
+                    <!-- Central's monthly file limit: md5 + sha1 only (no sha256/sha512) -->
+                    <checksums>required</checksums>
 <!--                    <tokenAuth>true</tokenAuth>-->
                 </configuration>
             </plugin>
