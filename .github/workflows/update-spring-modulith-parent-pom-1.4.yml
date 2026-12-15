@@ -5,6 +5,10 @@ on:
     - cron: '0 0 * * *' # Runs daily at midnight
   workflow_dispatch:
 
+# Central rate-limits (429) shared runner IPs: retry artifact downloads with backoff.
+env:
+  MAVEN_ARGS: "-Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=10000"
+
 jobs:
   update-parent-pom:
     runs-on: ubuntu-latest
@@ -32,7 +36,7 @@ jobs:
       - name: Update parent POM version
         id: update-parent-pom
         run: |
-          NEW_VERSION=$(curl -s "https://repo1.maven.org/maven2/org/springframework/modulith/spring-modulith-events/maven-metadata.xml" | grep -oP '<version>1\.4\.[0-9]+</version>' | grep -oP '1\.4\.[0-9]+' | sort -V | tail -1)
+          NEW_VERSION=$(curl -fsS --retry 5 --retry-delay 10 --retry-all-errors "https://repo1.maven.org/maven2/org/springframework/modulith/spring-modulith-events/maven-metadata.xml" | grep -oP '<version>1\.4\.[0-9]+</version>' | grep -oP '1\.4\.[0-9]+' | sort -V | tail -1)
           echo "NEW_VERSION=$NEW_VERSION" >> $GITHUB_OUTPUT
           mvn versions:update-parent -DparentVersion=${NEW_VERSION} -DskipResolution=true -DgenerateBackupPoms=false
 

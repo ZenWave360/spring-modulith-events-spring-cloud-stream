@@ -5,6 +5,10 @@ on:
     - cron: '0 1 * * *' # Runs daily at 1 AM (1 hour after the 1.4.x workflow)
   workflow_dispatch:
 
+# Central rate-limits (429) shared runner IPs: retry artifact downloads with backoff.
+env:
+  MAVEN_ARGS: "-Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=10000"
+
 jobs:
   update-parent-pom-2x:
     runs-on: ubuntu-latest
@@ -82,9 +86,13 @@ jobs:
           }
 
           # Lists versions from maven-metadata.xml belonging to a version line (e.g. "2" or "2.1").
+          # Fails loudly: a 429/5xx from Central must not look like "no versions".
           list_versions() {
-            local url="$1" line="${2//./\\.}"
-            curl -s "$url" | grep -oP '<version>\K[0-9]+\.[0-9]+\.[0-9]+(-[A-Z0-9]+)?(?=</version>)' | grep -P "^${line}\."
+            local url="$1" line="${2//./\\.}" body
+            body=$(curl -fsS --retry 5 --retry-delay 10 --retry-all-errors "$url") \
+              || { echo "::error::curl failed: $url" >&2; return 1; }
+            echo "$body" | grep -oP '<version>\K[0-9]+\.[0-9]+\.[0-9]+(-[A-Z0-9]+)?(?=</version>)' | grep -P "^${line}\." \
+              || { echo "::error::no $2.x versions in $url" >&2; return 1; }
           }
 
           MODULITH_VERSIONS=$(list_versions "https://repo1.maven.org/maven2/org/springframework/modulith/spring-modulith-events/maven-metadata.xml" "$MODULITH_LINE")
